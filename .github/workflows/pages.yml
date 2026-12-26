@@ -1,0 +1,61 @@
+name: MLBB Helper
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '27 */3 * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            data
+            img
+          key: mlbb-v7-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: |
+            mlbb-v7-${{ github.sha }}-
+      - run: node sync.mjs
+      - run: node test.mjs
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            data
+            img
+          key: mlbb-v7-${{ github.sha }}-${{ github.run_id }}
+      - run: node publish.mjs
+      - run: node build.mjs
+      - run: mkdir public && cp -r MLBB-Helper.html index.html style.css app.js config.js channel.js channel pro.js learn.js engine.js update.js sources.js manifest.webmanifest sw.js data img LICENSE-MLBBDex.txt public/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+      - uses: actions/deploy-pages@v4
+        id: deployment
+      - name: Prepare portable hosting ZIP
+        env:
+          BASE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          mkdir portable
+          cp -r index.html style.css app.js channel.js pro.js learn.js engine.js update.js sources.js manifest.webmanifest sw.js data img LICENSE-MLBBDex.txt portable/
+          node -e "const u=new URL(process.env.BASE_URL);if(u.protocol!=='https:')throw Error('URL');require('fs').writeFileSync('portable/config.js','globalThis.MLBB_BASE='+JSON.stringify(u.href))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MLBB-Helper-portable
+          path: portable/
+          retention-days: 7
+
+
